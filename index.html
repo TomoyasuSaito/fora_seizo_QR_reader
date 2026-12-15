@@ -16,7 +16,7 @@
         <option value="assemProdInv">[組配工程]完成製品棚卸モード</option>
         <option value="adjProdInv">[調整工程]製品棚卸モード</option>
       </select>
-      <button id="loginBtn">担当者確認</button>
+      <select name="managerList" id="managerName" height:20px;></select>
     </div>
     <div id="reader" style="width: 340px" class="marginTop"></div>
     <p font-size:14>読み取りデータ↓</p>
@@ -106,50 +106,40 @@
     </div>
     <script src="https://unpkg.com/html5-qrcode"></script>
     <script>
-      // 担当者名取得
-      const GAS_AUTH_URL =
-        "https://script.google.com/macros/s/AKfycbwCFXpbIO38-Td4bBWdf6WRNycsgjU88zaP0JUZJ-0Y7hDBRCQ53LKA5361tS67QBcTvw/exec";
-      const GAS_EXPECTED_ORIGIN = "https://script.google.com";
-      let currentOperatorEmail = "";
-
-      document.getElementById("loginBtn").addEventListener("click", () => {
-        const authWin = window.open(
-          GAS_AUTH_URL,
-          "gasAuthWindow",
-          "width=480,height=600,noopener=false",
-        );
-        if (!authWin) {
-          alert(
-            "ポップアップがブロックされました。ブラウザのポップアップ許可を設定してください。",
-          );
-        }
-      });
-
-      let currentOperatorName = "";
-
-      window.addEventListener("message", (event) => {
-        console.log("受信イベント:", event.origin, event.data);
-        if (event.origin !== GAS_EXPECTED_ORIGIN) return;
-
-        const data = event.data;
-        if (
-          data &&
-          data.type === "GAS_AUTH_USER" &&
-          typeof data.email === "string" &&
-          data.email.trim() !== ""
-        ) {
-          currentOperatorName = data.email.trim();
-          console.log("取得した実行者:", currentOperatorName);
-        }
-      });
-
       // 表示領域
       let numberInput = document.getElementById("numberInput");
       //let serialInput = document.getElementById("serialInput")
       // リストボックス
-      let selList = document.getElementById("sMode");
+      const selList = document.getElementById("sMode");
       let sMode = selList.value;
       let beforeMode = "";
+
+      const managerNames = [
+        "担当者を選択",
+        "谷口",
+        "吉田",
+        "古谷",
+        "八木",
+        "飯塚",
+        "いしづき",
+        "齋藤",
+        "松井",
+        "岡野",
+        "門脇",
+        "小川",
+        "石黒",
+        "金原",
+        "石川",
+        "坂下",
+      ];
+      const manageSelect = document.getElementById("managerName");
+      managerNames.forEach((item) => {
+        const option = document.createElement("option");
+        option.value = item;
+        option.textContent = item;
+        manageSelect.appendChild(option);
+      });
+      let currentOperatorName = "";
 
       // チェックボックス
       let chkboxReAccept = document.getElementById("reAcceptMode");
@@ -304,6 +294,18 @@
         beforeMode = sMode;
       };
 
+      manageSelect.onchange = function () {
+        // select manager name
+        if (this.value === "担当者を選択") {
+          currentOperatorName = "";
+        } else {
+          currentOperatorName = this.value;
+        }
+        console.log(
+          `${new Date()}>[manageSelect] 担当者が変更されました currentOperatorName:${currentOperatorName}`,
+        );
+      };
+
       chkboxReAccept.onchange = function () {
         if (isReAccept === false) {
           isReAccept = true;
@@ -369,7 +371,7 @@
 
             if (!isDelimiter) {
               console.log(`
-                ${new Date()}>[singleSendDataGen] The serial numbers are not consecutive. 
+                ${new Date()}>[singleSendDataGen] The serial numbers are not consecutive.
                 prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
               `);
               alert(`読み取りしたシリアルが連続した数字ではありません.`);
@@ -380,7 +382,7 @@
             // 区切り文字が複数いた場合もNGとする
             if (array.length > 2) {
               console.log(`
-                ${new Date()}>[singleSendDataGen] The number of serial separators is abnormal. 
+                ${new Date()}>[singleSendDataGen] The number of serial separators is abnormal.
                 prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
               `);
               alert(`
@@ -428,7 +430,7 @@
           );
           if (!(beforeArrLength === arrData.length)) {
             console.log(`
-              ${new Date()}>[createConsecutiveData] The number does not match the previous reading. 
+              ${new Date()}>[createConsecutiveData] The number does not match the previous reading.
               beforeArrLength: ${beforeArrLength}, arrData.length: ${arrData.length}
             `);
             alert(`読み取りした型名の数が前回の数と一致しません`);
@@ -442,7 +444,7 @@
             );
             if (!(isLotNum && isProductName)) {
               console.log(`
-                ${new Date()}>[createConsecutiveData] i=${i}, Lot number or product name does not match. 
+                ${new Date()}>[createConsecutiveData] i=${i}, Lot number or product name does not match.
                 prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
               `);
               alert(`読み取りした作番または型名が前回と一致しません`);
@@ -458,7 +460,7 @@
               // シリアルが同じか低い場合は弾く
               if (prevArrData[i][2] >= arrData[i][2]) {
                 console.log(`
-                  ${new Date()}>[createConsecutiveData] i=${i}, The serial number is less than or equal to the previous data. 
+                  ${new Date()}>[createConsecutiveData] i=${i}, The serial number is less than or equal to the previous data.
                   prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
                 `);
                 alert(
@@ -490,7 +492,7 @@
               );
               if (!isDelimiter) {
                 console.log(`
-                  ${new Date()}>[createConsecutiveData] i=${i}, The serial numbers are not consecutive. 
+                  ${new Date()}>[createConsecutiveData] i=${i}, The serial numbers are not consecutive.
                   prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
                 `);
                 alert(`読み取りしたシリアルが連続した数字ではありません.`);
@@ -503,7 +505,7 @@
               // 区切り文字が複数いた場合もNGとする
               if (array.length > 2) {
                 console.log(`
-                  ${new Date()}>[createConsecutiveData] i=${i}, The number of serial separators is abnormal. 
+                  ${new Date()}>[createConsecutiveData] i=${i}, The number of serial separators is abnormal.
                   prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
                 `);
                 alert(`
@@ -553,7 +555,7 @@
               // 読み取りしたシリアルが前回よりも大きい値か確認
               if (prevCorrectSerial >= correctSerial) {
                 console.log(`
-                  ${new Date()}>[createConsecutiveData] i=${i}, The serial number is less than or equal to the previous data. 
+                  ${new Date()}>[createConsecutiveData] i=${i}, The serial number is less than or equal to the previous data.
                   prevCorrectSerial: ${prevCorrectSerial} >= correctSerial: ${correctSerial}
                 `);
                 alert(
