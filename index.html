@@ -6,7 +6,7 @@
   </head>
   <body ontouchstart="">
     <div><label for="title">基板受け払い＆棚卸ツール</label></div>
-    <div style="display: flex">
+    <div style="display: flex; gap: 10px">
       <select name="selList" id="sMode" height:20px;>
         <option value="noSelect" selected>--リストを選択して下さい--</option>
         <option value="acquisition">基板受入モード</option>
@@ -16,9 +16,7 @@
         <option value="assemProdInv">[組配工程]完成製品棚卸モード</option>
         <option value="adjProdInv">[調整工程]製品棚卸モード</option>
       </select>
-      <a id="accessPermission" style="font-size: 10px" ;
-        >初めて使用する端末はここをクリック</a
-      >
+      <button id="loginBtn">担当者確認</button>
     </div>
     <div id="reader" style="width: 340px" class="marginTop"></div>
     <p font-size:14>読み取りデータ↓</p>
@@ -106,20 +104,44 @@
         <tbody></tbody>
       </table>
     </div>
-    <script>
-      const LINKS = {
-        manual:
-          "https://script.google.com/macros/s/AKfycbwxiG0nKdZRuNSuN4jJfLcLnJx-uIPhEaPTUJqOmgKeN86zQYspHkjRHmovFx6mGN2eqQ/exec",
-      };
-
-      const link = document.getElementById("accessPermission");
-
-      link.href = LINKS.manual;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-    </script>
     <script src="https://unpkg.com/html5-qrcode"></script>
     <script>
+      // 担当者名取得
+      const GAS_AUTH_URL =
+        "https://script.google.com/macros/s/AKfycbwCFXpbIO38-Td4bBWdf6WRNycsgjU88zaP0JUZJ-0Y7hDBRCQ53LKA5361tS67QBcTvw/exec";
+      const GAS_EXPECTED_ORIGIN = "https://script.google.com";
+      let currentOperatorEmail = "";
+
+      document.getElementById("loginBtn").addEventListener("click", () => {
+        const authWin = window.open(
+          GAS_AUTH_URL,
+          "gasAuthWindow",
+          "width=480,height=600,noopener=false",
+        );
+        if (!authWin) {
+          alert(
+            "ポップアップがブロックされました。ブラウザのポップアップ許可を設定してください。",
+          );
+        }
+      });
+
+      let currentOperatorName = "";
+
+      window.addEventListener("message", (event) => {
+        if (event.origin !== GAS_EXPECTED_ORIGIN) return;
+
+        const data = event.data;
+        if (
+          data &&
+          data.type === "GAS_AUTH_USER" &&
+          typeof data.staffName === "string" &&
+          data.staffName.trim() !== ""
+        ) {
+          currentOperatorName = data.staffName.trim();
+          console.log("取得した実行者:", currentOperatorName);
+        }
+      });
+
       // 表示領域
       let numberInput = document.getElementById("numberInput");
       //let serialInput = document.getElementById("serialInput")
@@ -773,7 +795,7 @@
         "https://script.google.com/macros/s/AKfycbwxiG0nKdZRuNSuN4jJfLcLnJx-uIPhEaPTUJqOmgKeN86zQYspHkjRHmovFx6mGN2eqQ/exec";
 
       // 送信関数
-      const postToGas = (action, payload) => {
+      const postToGas = (action, payload, operator) => {
         fetch(GAS_API_URL, {
           method: "POST",
           headers: {
@@ -782,6 +804,7 @@
           body: JSON.stringify({
             action: action,
             payload: payload,
+            operator: operator,
           }),
         })
           .then((response) => {
@@ -802,6 +825,11 @@
 
       // 送信ボタン処理
       document.querySelector("#send").addEventListener("click", () => {
+        if (!currentOperatorName) {
+          alert("先にログインして担当者を取得してください。");
+          return;
+        }
+
         const isPcbMode = ["acquisition", "payout", "assemBoardInv"].includes(
           sMode,
         );
@@ -866,17 +894,26 @@
               postToGas(
                 "acqScan",
                 `${sendDataArr},${tentaclesValue},${isReAccept}`,
+                currentOperatorName,
               );
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .acqScan(`${sendDataArr},${tentaclesValue},${isReAccept}`);
               break;
             case "payout":
-              postToGas("payScan", `${sendDataArr},${tentaclesValue}`);
+              postToGas(
+                "payScan",
+                `${sendDataArr},${tentaclesValue}`,
+                currentOperatorName,
+              );
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .payScan(`${sendDataArr},${tentaclesValue}`);
               break;
             case "assemBoardInv":
-              postToGas("boardInvScan", `${sendDataArr},${tentaclesValue}`);
+              postToGas(
+                "boardInvScan",
+                `${sendDataArr},${tentaclesValue}`,
+                currentOperatorName,
+              );
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .boardInvScan(`${sendDataArr},${tentaclesValue}`);
               break;
@@ -918,7 +955,11 @@
 
           switch (sMode) {
             case "assemStockInv":
-              postToGas("assemStockScan", `${sendDataArr}`);
+              postToGas(
+                "assemStockScan",
+                `${sendDataArr}`,
+                currentOperatorName,
+              );
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .assemStockScan(stockDataArr);
               break;
@@ -937,12 +978,12 @@
           });
           switch (sMode) {
             case "assemProdInv":
-              postToGas("assemInvScan", `${sendDataArr}`);
+              postToGas("assemInvScan", `${sendDataArr}`, currentOperatorName);
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .assemInvScan(sendDataArr);
               break;
             case "adjProdInv":
-              postToGas("adjGrpInvScan", `${sendDataArr}`);
+              postToGas("adjGrpInvScan", `${sendDataArr}`, currentOperatorName);
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .adjGrpInvScan(sendDataArr);
               break;
