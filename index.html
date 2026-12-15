@@ -994,12 +994,12 @@
           });
           switch (sMode) {
             case "assemProdInv":
-              postToGas("assemInvScan", `${sendDataArr}`, currentOperatorName);
+              postToGas("assemInvScan", sendDataArr, currentOperatorName);
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .assemInvScan(sendDataArr);
               break;
             case "adjProdInv":
-              postToGas("adjGrpInvScan", `${sendDataArr}`, currentOperatorName);
+              postToGas("adjGrpInvScan", sendDataArr, currentOperatorName);
               //google.script.run.withFailureHandler(function (error) {errMsg;})
               //  .adjGrpInvScan(sendDataArr);
               break;
