@@ -6,7 +6,7 @@
   </head>
   <body ontouchstart="">
     <div><label for="title">基板受け払い＆棚卸ツール</label></div>
-    <div>
+    <div style="display: flex">
       <select name="selList" id="sMode" height:20px;>
         <option value="noSelect" selected>--リストを選択して下さい--</option>
         <option value="acquisition">基板受入モード</option>
@@ -16,6 +16,9 @@
         <option value="assemProdInv">[組配工程]完成製品棚卸モード</option>
         <option value="adjProdInv">[調整工程]製品棚卸モード</option>
       </select>
+      <a id="accessPermission" style="font-size: 10px" ;
+        >初めて使用する端末はここをクリック</a
+      >
     </div>
     <div id="reader" style="width: 340px" class="marginTop"></div>
     <p font-size:14>読み取りデータ↓</p>
@@ -103,6 +106,18 @@
         <tbody></tbody>
       </table>
     </div>
+    <script>
+      const LINKS = {
+        manual:
+          "https://script.google.com/macros/s/AKfycbwxiG0nKdZRuNSuN4jJfLcLnJx-uIPhEaPTUJqOmgKeN86zQYspHkjRHmovFx6mGN2eqQ/exec",
+      };
+
+      const link = document.getElementById("accessPermission");
+
+      link.href = LINKS.manual;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    </script>
     <script src="https://unpkg.com/html5-qrcode"></script>
     <script>
       // 表示領域
