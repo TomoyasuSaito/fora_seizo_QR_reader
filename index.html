@@ -134,10 +134,10 @@
         if (
           data &&
           data.type === "GAS_AUTH_USER" &&
-          typeof data.staffName === "string" &&
-          data.staffName.trim() !== ""
+          typeof data.email === "string" &&
+          data.email.trim() !== ""
         ) {
-          currentOperatorName = data.staffName.trim();
+          currentOperatorName = data.email.trim();
           console.log("取得した実行者:", currentOperatorName);
         }
       });
