@@ -818,11 +818,17 @@
             if (result.status !== "success") {
               errMsg();
             }
-            console.log(`${new Date()}>[postToGas] 送信結果:`, result);
+            console.log(`${new Date()}>[postToGas] 送信結果: ${result}`);
+            console.log(
+              `${new Date()}>[postToGas] action: ${action}, payload: ${payload}, operator: ${operator}`,
+            );
           })
           .catch((error) => {
             console.error("Fetch Error:", error);
             errMsg();
+            console.log(
+              `${new Date()}>[postToGas] action: ${action}, payload: ${payload}, operator: ${operator}`,
+            );
           });
       };
 
