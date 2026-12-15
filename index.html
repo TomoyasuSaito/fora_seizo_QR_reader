@@ -1,63 +1,245 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script src="https://unpkg.com/html5-qrcode"></script>
-</head>
-<body>
+// Date:261215 Ver1.16
+// Script実行アカウントの姓紐づけ
+let emailList = PropertiesService.getScriptProperties();
+emailList.setProperties({
+  "ishikawa.fora@gmail.com": "石川",
+  "sakashita.fora@gmail.com": "坂下",
+  "kanehara@for-a.co.jp": "金原",
+  "taniguchiemi@for-a.co.jp": "谷口",
+  "watanabe_s@for-a.co.jp": "渡部",
+  "yoshida_r@for-a.co.jp": "吉田",
+  "takizawa_t@for-a.co.jp": "滝沢",
+  "iizuka_s@for-a.co.jp": "飯塚",
+  "furuya_y@for-a.co.jp": "古谷",
+  "okanofora0769@gmail.com": "岡野",
+  "ishizuki.fora@gmail.com": "鐏",
+  "kadowaki.fora@gmail.com": "門脇",
+  "t59299972@gmail.com": "小川",
+  "saitot.fora@gmail.com": "齋藤",
+  "jmatui.fora@gmail.com": "松井",
+  "yagi.fora@gmail.com": "八木",
+  "drivetaka2024@gmail.com": "石黒",
+  "foramanufacturing1@gmail.com": "共通",
+});
+const HEADER_ROW = 2;
+const prodSh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("工程情報");
+const acepSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("受入データ");
+const issueSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("払出データ");
+const pcbInvSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("基板棚卸データ");
+const assemInvSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName(
+    "組配グループ棚卸データ",
+  );
+const adjInvSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName(
+    "調整グループ棚卸データ",
+  );
+const defectiveBoradSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("不良基板リスト");
+const stockCompSh =
+  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("ストック構成リスト");
+const manageSh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("管理用");
 
-<h2>QR Scanner Test</h2>
+function doPost(e) {
+  try {
+    const params = JSON.parse(e.postData.contents);
+    const action = params.action;
+    const payload = params.payload;
 
-<button onclick="testCamera()">
-Camera Test
-</button>
-
-<div id="reader"></div>
-
-<script>
-
-function testCamera() {
-
-    alert(
-        "camera policy = " +
-        document.featurePolicy?.allowsFeature("camera")
-    );
-
-    navigator.mediaDevices.getUserMedia({
-        video: true
-    })
-    .then(() => {
-        alert("Camera OK");
-    })
-    .catch(e => {
-        alert(
-            e.name + "\n" +
-            e.message
-        );
-    });
-}
-
-function onScanSuccess(decodedText) {
-    alert("読取成功: " + decodedText);
-}
-
-function onScanFailure(error) {
-}
-
-const scanner = new Html5QrcodeScanner(
-    "reader",
-    {
-        fps: 10,
-        qrbox: 250
+    switch (action) {
+      case "acqScan":
+        acqScan(payload);
+        break;
+      case "payScan":
+        payScan(payload);
+        break;
+      case "boardInvScan":
+        boardInvScan(payload);
+        break;
+      case "assemStockScan":
+        assemStockScan(payload);
+      case "adjGrpInvScan":
+        adjGrpInvScan(payload);
+      default:
+        throw new Error("不明なアクションです: " + action);
     }
-);
 
-scanner.render(
-    onScanSuccess,
-    onScanFailure
-);
+    return ContentService.createTextOutput(
+      JSON.stringify({ status: "success" }),
+    ).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(
+      JSON.stringify({ status: "error", message: err.message }),
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+/*
+function doGet() {
+  //return HtmlService.createHtmlOutputFromFile('02_QRCodeScanApp')
+  const qrScanApp = HtmlService.createHtmlOutputFromFile('02_QRCodeScanApp')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  qrScanApp.setTitle('FOR-A 基板受け払い＆棚卸ツール');
 
-</script>
+  return qrScanApp;
+}
+*/
 
-</body>
-</html>
+// 受入スキャン
+function acqScan(scanData) {
+  // データをカンマ区切りで配列化
+  let scanDataArray = scanData.split(",");
+  // 実行者のアカウントを取得
+  let userEmail = Session.getActiveUser().getEmail();
+  let scriptProperties = PropertiesService.getScriptProperties();
+  let propData = scriptProperties.getProperties();
+  // 配列先頭にプロパティから取得した実行者の姓を追加
+  scanDataArray.unshift(propData[userEmail]);
+  // 現在の日時を先頭に追加
+  scanDataArray.unshift(new Date());
+  console.log("scanDataArray =", scanDataArray);
+  console.log("scanData =", scanData);
+  acepSh.appendRow(scanDataArray);
+}
+
+// 払出スキャン
+function payScan(scanData) {
+  // データをカンマ区切りで配列化
+  let scanDataArray = scanData.split(",");
+  // 実行者のアカウントを取得
+  let userEmail = Session.getActiveUser().getEmail();
+  let scriptProperties = PropertiesService.getScriptProperties();
+  let propData = scriptProperties.getProperties();
+  // 配列先頭にプロパティから取得した実行者の姓を追加
+  scanDataArray.unshift(propData[userEmail]);
+  // 現在の日時を先頭に追加
+  scanDataArray.unshift(new Date());
+  console.log("scanDataArray =", scanDataArray);
+  console.log("scanData =", scanData);
+  issueSh.appendRow(scanDataArray);
+}
+// 基板棚卸スキャン
+function boardInvScan(scanData) {
+  // データをカンマ区切りで配列化
+  let scanDataArray = scanData.split(",");
+  // 実行者のアカウントを取得
+  let userEmail = Session.getActiveUser().getEmail();
+  let scriptProperties = PropertiesService.getScriptProperties();
+  let propData = scriptProperties.getProperties();
+  // 配列先頭にプロパティから取得した実行者の姓を追加
+  scanDataArray.unshift(propData[userEmail]);
+  // 現在の日時を先頭に追加
+  scanDataArray.unshift(new Date());
+  console.log("scanDataArray =", scanDataArray);
+  console.log("scanData =", scanData);
+  pcbInvSh.appendRow(scanDataArray);
+}
+// 製品ストック棚卸スキャン
+function assemStockScan(scanData) {
+  let scanDataArray = [...scanData];
+  // 実行者のアカウントを取得
+  let userEmail = Session.getActiveUser().getEmail();
+  let scriptProperties = PropertiesService.getScriptProperties();
+  let propData = scriptProperties.getProperties();
+  // 配列先頭にプロパティから取得した実行者の姓を追加
+  scanDataArray.unshift(propData[userEmail]);
+  // 現在の日時を先頭に追加
+  scanDataArray.unshift(new Date());
+  console.log("scanDataArray =", scanDataArray);
+  console.log("scanData =", scanData);
+  assemInvSh.appendRow(scanDataArray);
+}
+// 組配工程製品棚卸スキャン
+function assemInvScan(scanData) {
+  const prodShRange = prodSh.getDataRange().getValues();
+  const assemMaxRow = assemInvSh
+    .getRange("A:A")
+    .getValues()
+    .filter(String).length;
+  // 実行者のアカウントを取得
+  let userEmail = Session.getActiveUser().getEmail();
+  let scriptProperties = PropertiesService.getScriptProperties();
+  let propData = scriptProperties.getProperties();
+  // 送信データ
+  let appendDataArr = [];
+
+  // 配列データを展開しつつデータを入れ替え
+  for (let i = 0; i < scanData.length; i++) {
+    // 該当データの取得
+    const procData = prodShRange.find((row) => row[2] === scanData[i][1]);
+
+    if (!procData) {
+      productCode = "-";
+    } else {
+      productCode = procData[1];
+    }
+
+    appendDataArr.push([
+      new Date(), // 日付
+      propData[userEmail], // 担当者
+      scanData[i][0], // 作番
+      productCode, // 製品コード
+      scanData[i][1], // 製品名
+      `S/N.${scanData[i][2]}`, // 構成名
+      scanData[i][3], // 台数
+    ]);
+  }
+  console.log(`scanData: ${JSON.stringify(scanData)}`);
+  console.log(`appendDataArr: ${JSON.stringify(appendDataArr)}`);
+  // 反映データサイズの取得
+  const numRows = appendDataArr.length;
+  const numCols = appendDataArr[0].length;
+
+  console.log(`numRows: ${numRows}, numCols: ${numCols}`);
+
+  assemInvSh
+    .getRange(assemMaxRow + 1, 1, numRows, numCols)
+    .setValues(appendDataArr);
+}
+
+// 調整グループ棚卸スキャン
+function adjGrpInvScan(scanData) {
+  const prodShRange = prodSh.getDataRange().getValues();
+  const adjMaxRow = adjInvSh.getRange("A:A").getValues().filter(String).length;
+  // 実行者のアカウントを取得
+  let userEmail = Session.getActiveUser().getEmail();
+  let scriptProperties = PropertiesService.getScriptProperties();
+  let propData = scriptProperties.getProperties();
+  // 送信データ
+  let appendDataArr = [];
+
+  // 配列データを展開しつつデータを入れ替え
+  for (let i = 0; i < scanData.length; i++) {
+    // 該当データの取得
+    const procData = prodShRange.find((row) => row[2] === scanData[i][1]);
+
+    if (!procData) {
+      productCode = "-";
+    } else {
+      productCode = procData[1];
+    }
+
+    appendDataArr.push([
+      new Date(), // 日付
+      propData[userEmail], // 担当者
+      scanData[i][0], // 作番
+      productCode, // 製品コード
+      scanData[i][1], // 製品名
+      scanData[i][2], // S/N
+      scanData[i][3], // 台数
+    ]);
+  }
+  console.log(`scanData: ${scanData}`);
+  console.log(`appendDataArr: ${appendDataArr}`);
+  // 反映データサイズの取得
+  const numRows = appendDataArr.length;
+  const numCols = appendDataArr[0].length;
+
+  console.log(`numRows: ${numRows}, numCols: ${numCols}`);
+
+  adjInvSh
+    .getRange(adjMaxRow + 1, 1, numRows, numCols)
+    .setValues(appendDataArr);
+}
