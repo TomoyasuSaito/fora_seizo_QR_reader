@@ -1,245 +1,1169 @@
-// Date:261215 Ver1.16
-// Script実行アカウントの姓紐づけ
-let emailList = PropertiesService.getScriptProperties();
-emailList.setProperties({
-  "ishikawa.fora@gmail.com": "石川",
-  "sakashita.fora@gmail.com": "坂下",
-  "kanehara@for-a.co.jp": "金原",
-  "taniguchiemi@for-a.co.jp": "谷口",
-  "watanabe_s@for-a.co.jp": "渡部",
-  "yoshida_r@for-a.co.jp": "吉田",
-  "takizawa_t@for-a.co.jp": "滝沢",
-  "iizuka_s@for-a.co.jp": "飯塚",
-  "furuya_y@for-a.co.jp": "古谷",
-  "okanofora0769@gmail.com": "岡野",
-  "ishizuki.fora@gmail.com": "鐏",
-  "kadowaki.fora@gmail.com": "門脇",
-  "t59299972@gmail.com": "小川",
-  "saitot.fora@gmail.com": "齋藤",
-  "jmatui.fora@gmail.com": "松井",
-  "yagi.fora@gmail.com": "八木",
-  "drivetaka2024@gmail.com": "石黒",
-  "foramanufacturing1@gmail.com": "共通",
-});
-const HEADER_ROW = 2;
-const prodSh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("工程情報");
-const acepSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("受入データ");
-const issueSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("払出データ");
-const pcbInvSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("基板棚卸データ");
-const assemInvSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName(
-    "組配グループ棚卸データ",
-  );
-const adjInvSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName(
-    "調整グループ棚卸データ",
-  );
-const defectiveBoradSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("不良基板リスト");
-const stockCompSh =
-  SpreadsheetApp.getActiveSpreadsheet().getSheetByName("ストック構成リスト");
-const manageSh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("管理用");
+<!doctype html>
+<html>
+  <head> </head>
+  <body ontouchstart="">
+    <div><label for="title">基板受け払い＆棚卸ツール</label></div>
+    <div>
+      <select name="selList" id="sMode" height:20px;>
+        <option value="noSelect" selected>--リストを選択して下さい--</option>
+        <option value="acquisition">基板受入モード</option>
+        <option value="payout">基板払い出しモード</option>
+        <option value="assemBoardInv">基板棚卸モード</option>
+        <option value="assemStockInv">[組配工程]ストック品棚卸モード</option>
+        <option value="assemProdInv">[組配工程]完成製品棚卸モード</option>
+        <option value="adjProdInv">[調整工程]製品棚卸モード</option>
+      </select>
+    </div>
+    <div id="reader" style="width: 340px" class="marginTop"></div>
+    <p font-size:14>読み取りデータ↓</p>
+    <div id="counter">
+      <table class="table" id="readTable" style="width: 395px">
+        <colgroup>
+          <col style="width: 20%" />
+          <col style="width: 40%" />
+          <col style="width: 40%" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>作番</th>
+            <th>製品名</th>
+            <th>品目名 or S/N</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>-</td>
+            <td>-</td>
+            <td>-</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div>--------------------------------------------------------------</div>
+    <div id="numberInput">
+      <div>
+        <label for="tentacles">数値を入力して下さい:</label>
+        <input type="number" id="tentacles" name="tentacles" />
+      </div>
+    </div>
+    <div>
+      <div class="textContainer">
+        <button id="send" class="button1">データの送信</button>
+        <div
+          id="reAcceptMode"
+          style="
+            display: none;
+            align-items: center;
+            margin-top: 10px;
+            margin-left: 10px;
+          "
+        >
+          再受入モード:
+          <label class="toggleButton"
+            ><input type="checkbox" id="toggleReacept" name="toggleOn"
+          /></label>
+        </div>
+        <div
+          id="continuousMode"
+          style="
+            display: none;
+            align-items: center;
+            margin-top: 10px;
+            margin-left: 10px;
+          "
+        >
+          連番モード:
+          <label class="toggleButton"
+            ><input type="checkbox" id="toggleContinuous" name="toggleOn"
+          /></label>
+        </div>
+      </div>
+    </div>
+    <div>--------------------------------------------------------------</div>
+    <label font-size:14>送信データリザルト↓ </label><br />
+    <div class="table-wrap" id="result">
+      <table class="table" id="resultTable" style="width: 395px">
+        <colgroup>
+          <col style="width: 15%" />
+          <col style="width: 35%" />
+          <col style="width: 35%" />
+          <col style="width: 15%" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>作番</th>
+            <th>製品名</th>
+            <th>品目名 or S/N</th>
+            <th>台数</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script>
+      // 表示領域
+      let numberInput = document.getElementById("numberInput");
+      //let serialInput = document.getElementById("serialInput")
+      // リストボックス
+      let selList = document.getElementById("sMode");
+      let sMode = selList.value;
+      let beforeMode = "";
 
-function doPost(e) {
-  try {
-    const params = JSON.parse(e.postData.contents);
-    const action = params.action;
-    const payload = params.payload;
+      // チェックボックス
+      let chkboxReAccept = document.getElementById("reAcceptMode");
+      let chkboxContinuous = document.getElementById("continuousMode");
+      let isReAccept = false;
+      let isConsecutive = false;
 
-    switch (action) {
-      case "acqScan":
-        acqScan(payload);
-        break;
-      case "payScan":
-        payScan(payload);
-        break;
-      case "boardInvScan":
-        boardInvScan(payload);
-        break;
-      case "assemStockScan":
-        assemStockScan(payload);
-      case "adjGrpInvScan":
-        adjGrpInvScan(payload);
-      default:
-        throw new Error("不明なアクションです: " + action);
+      // 読み取りデータの表示処理用
+      let isCombine = false;
+      let beforeArrLength = 0;
+      let prevArrData = [];
+
+      // 2重読み取り防止兼送信用データ保持
+      let lastScanText = "";
+      let tentaclesValue = "";
+
+      // 分解データの格納用
+      let itemData = [];
+
+      // 送信用データの格納用
+      let sendDataArr = [];
+      let sendTableData = [];
+
+      // 読み取りテーブルと保持データを初期化
+      const resetTable1 = () => {
+        console.log(
+          `${new Date()}>[resetTable1] 読み取りデータ(Table1)をリセットしました`,
+        );
+        let readTbl = document.getElementById("readTable");
+        readTbl.rows[1].cells[0].innerHTML = `-`; // 作番
+        readTbl.rows[1].cells[1].innerHTML = `-`; // 製品名
+        readTbl.rows[1].cells[2].innerHTML = `-`; // 品目名
+        lastScanText = "";
+        sendDataArr = [];
+      };
+
+      // モード選択
+      selList.onchange = function () {
+        // select mode
+        sMode = this.value;
+        console.log(
+          `${new Date()}>[selList] リストが変更されました sMode:${sMode}`,
+        );
+
+        // checkbox on / off
+        if (sMode === "acquisition") {
+          chkboxReAccept.style.display = "flex";
+          console.log(
+            `${new Date()}>[selList] 再受入モードのチェックボックスを表示しました`,
+          );
+        } else {
+          if (beforeMode === "acquisition") {
+            chkboxReAccept.style.display = "none";
+            console.log(
+              `${new Date()}>[selList] 再受入モードのチェックボックスを非表示にしました`,
+            );
+          }
+        }
+        if (sMode === "assemProdInv" || sMode === "adjProdInv") {
+          numberInput.style.display = "none";
+          //serialInput.style.display = 'block';
+          console.log(
+            `${new Date()}>[selList] 数値入力画面を非表示、シリアル入力画面を表示しました`,
+          );
+
+          chkboxContinuous.style.display = "flex";
+          console.log(
+            `${new Date()}>[selList] 連番モードのチェックボックスを表示しました`,
+          );
+        } else {
+          numberInput.style.display = "block";
+          //serialInput.style.display = 'none';
+          console.log(
+            `${new Date()}>[selList] 数値入力画面を表示、シリアル入力画面を非表示にしました`,
+          );
+
+          if (beforeMode === "assemProdInv" || beforeMode === "adjProdInv") {
+            chkboxContinuous.style.display = "none";
+            console.log(
+              `${new Date()}>[selList] 連番モードのチェックボックスを非表示にしました`,
+            );
+          }
+        }
+
+        // 持ち越せないデータの場合はテーブルを削除
+        switch (sMode) {
+          case "noSelect":
+            resetTable1();
+            break;
+          case "acquisition":
+            if (
+              beforeMode === "assemStockInv" ||
+              beforeMode === "assemProdInv" ||
+              beforeMode === "adjProdInv"
+            ) {
+              resetTable1();
+            }
+            break;
+          case "payout":
+            if (
+              beforeMode === "assemStockInv" ||
+              beforeMode === "assemProdInv" ||
+              beforeMode === "adjProdInv"
+            ) {
+              resetTable1();
+            }
+            break;
+          case "assemBoardInv":
+            if (
+              beforeMode === "assemStockInv" ||
+              beforeMode === "assemProdInv" ||
+              beforeMode === "adjProdInv"
+            ) {
+              resetTable1();
+            }
+            break;
+          case "assemStockInv":
+            if (beforeMode !== "assemStockInv") {
+              resetTable1();
+            }
+            break;
+          case "assemProdInv":
+            if (beforeMode !== "assemProdInv" && beforeMode !== "adjProdInv") {
+              resetTable1();
+            }
+            break;
+          case "adjProdInv":
+            if (beforeMode !== "assemProdInv" && beforeMode !== "adjProdInv") {
+              resetTable1();
+            }
+            break;
+          default:
+            resetTable1();
+            break;
+        }
+        // テーブル情報の読み取り
+        const readTbl = document.getElementById("readTable");
+
+        // 読み取りデータの適用
+        readTbl.className = "table mode-" + sMode;
+
+        //前回のモードを記憶
+        beforeMode = sMode;
+      };
+
+      chkboxReAccept.onchange = function () {
+        if (isReAccept === false) {
+          isReAccept = true;
+          console.log(
+            `${new Date()}>[chkboxReAccept] 受入モードが有効になりました. isReAccept=${isReAccept}`,
+          );
+        } else {
+          isReAccept = false;
+          console.log(
+            `${new Date()}>[chkboxReAccept] 受入モードが無効になりました. isReAccept=${isReAccept}`,
+          );
+        }
+      };
+      chkboxContinuous.onchange = function () {
+        if (isConsecutive === false) {
+          isConsecutive = true;
+          resetTable1();
+          console.log(
+            `${new Date()}>[chkboxContinuous] 連番モードが有効になりました. isConsecutive=${isConsecutive}`,
+          );
+        } else {
+          isConsecutive = false;
+          resetTable1();
+          console.log(
+            `${new Date()}>[chkboxContinuous]連番モードが無効になりました. isConsecutive=${isConsecutive}`,
+          );
+        }
+      };
+
+      // JSON化されている配列データを展開する
+      const jsonPalse = (textData) => {
+        outputData = JSON.parse(textData);
+        console.log(
+          `${new Date()}>[jsonPalse] JSON形式のデータを展開しました. data=${outputData}`,
+        );
+        return outputData;
+      };
+
+      // 単体送信用データ作成
+      const singleSendDataGen = (arrData) => {
+        let resultArr = [];
+        for (let i = 0; i < arrData.length; i++) {
+          //const isNumber = (typeof arrData[i][2] === "number" && !Number.isNaN(arrData[i][2]))
+          const isNumber = /^-?\d+(\.\d+)?$/.test(arrData[i][2]); // 正規表現で文字列型の数字のみも検出
+          console.log(
+            `${new Date()}>[singleSendDataGen] i: ${i}, ${JSON.stringify(arrData[i])}`,
+          );
+          console.log(
+            `${new Date()}>[singleSendDataGen] i: ${i}, arrData:[${arrData[i][2]}], type: ${typeof arrData[i][2]}`,
+          );
+          console.log(
+            `${new Date()}>[singleSendDataGen] i: ${i}, arrData:[${arrData[i][2]}], isNumber: ${isNumber}`,
+          );
+
+          if (isNumber) {
+            const sendData = [arrData[i][0], arrData[i][1], arrData[i][2], 1];
+            resultArr.push(sendData);
+          } else {
+            const isDelimiter = arrData[i][2].includes("~");
+            console.log(
+              `${new Date()}>[singleSendDataGen]i: ${i}, arrData:[${arrData[i][2]}], isDelimiter: ${isDelimiter}`,
+            );
+
+            if (!isDelimiter) {
+              console.log(`
+                ${new Date()}>[singleSendDataGen] The serial numbers are not consecutive. 
+                prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
+              `);
+              alert(`読み取りしたシリアルが連続した数字ではありません.`);
+              return [];
+            }
+
+            const array = arrData[i][2].split("~");
+            // 区切り文字が複数いた場合もNGとする
+            if (array.length > 2) {
+              console.log(`
+                ${new Date()}>[singleSendDataGen] The number of serial separators is abnormal. 
+                prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
+              `);
+              alert(`
+                読み取りしたシリアルの区切り数が許容範囲外です.\n
+                ※~は1つまで. 2つ以上ある場合は1つずつ処理して下さい.
+              `);
+              return [];
+            }
+
+            // ~で区切られたデータの省略されている数字を補正する
+            const prefix = array[0].slice(0, 4); // 上4桁
+            const lowerLen = array[0].length - 4; // 下位桁数
+            const lower = array[0].slice(4); // 上4桁を外したシリアル
+            // 省略された文字が短い場合はその桁だけ置き換え、長い場合はそのまま採用
+            const underSerial =
+              array[1].length <= lowerLen
+                ? lower.slice(0, lowerLen - array[1].length) + array[1]
+                : array[1];
+
+            //上4桁と結合
+            const correctSerial = Number(prefix + underSerial);
+
+            const sendData = [
+              arrData[i][0],
+              arrData[i][1],
+              arrData[i][2],
+              correctSerial - Number(array[0]) + 1,
+            ];
+
+            resultArr.push(sendData);
+          }
+        }
+        console.log(
+          `${new Date()}>[singleSendDataGen] 出力: ${JSON.stringify(resultArr)}`,
+        );
+        return resultArr;
+      };
+
+      // 連番モード時のデータ作成
+      const createConsecutiveData = (arrData) => {
+        let resultArr = [];
+        if (isCombine) {
+          console.log(
+            `${new Date()}>[createConsecutiveData] beforeArrLength: ${beforeArrLength}, arrData.length: ${arrData.length}`,
+          );
+          if (!(beforeArrLength === arrData.length)) {
+            console.log(`
+              ${new Date()}>[createConsecutiveData] The number does not match the previous reading. 
+              beforeArrLength: ${beforeArrLength}, arrData.length: ${arrData.length}
+            `);
+            alert(`読み取りした型名の数が前回の数と一致しません`);
+            return false;
+          }
+          for (let i = 0; i < arrData.length; i++) {
+            const isLotNum = prevArrData[i][0] === arrData[i][0];
+            const isProductName = prevArrData[i][1] === arrData[i][1];
+            console.log(
+              `${new Date()}>[createConsecutiveData] i=${i}, isLotNum: ${isLotNum}, isProductName: {isProductName}`,
+            );
+            if (!(isLotNum && isProductName)) {
+              console.log(`
+                ${new Date()}>[createConsecutiveData] i=${i}, Lot number or product name does not match. 
+                prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
+              `);
+              alert(`読み取りした作番または型名が前回と一致しません`);
+              return false;
+            }
+            // シリアルが数字のみの場合
+            //const isNumber = (typeof arrData[i][2] === "number" && !Number.isNaN(arrData[i][2]));
+            const isNumber = /^-?\d+(\.\d+)?$/.test(arrData[i][2]); // 正規表現で文字列型の数字のみも検出
+            console.log(
+              `${new Date()}>[createConsecutiveData] i=${i}, isNumber: ${isNumber}`,
+            );
+            if (isNumber) {
+              // シリアルが同じか低い場合は弾く
+              if (prevArrData[i][2] >= arrData[i][2]) {
+                console.log(`
+                  ${new Date()}>[createConsecutiveData] i=${i}, The serial number is less than or equal to the previous data. 
+                  prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
+                `);
+                alert(
+                  `前回スキャンしたシリアル値より低い値を読み取りしています.`,
+                );
+                isCombine = false;
+                return false;
+              }
+              // 上4桁を外した桁数
+              const len = String(arrData[i][2]).length - 4;
+              // 上4桁よりも下の数
+              const underSerial = arrData[i][2] % Math.pow(10, len);
+              const sendData = [
+                prevArrData[i][0],
+                prevArrData[i][1],
+                String(prevArrData[i][2]) + "~" + String(underSerial),
+                arrData[i][2] - prevArrData[i][2] + 1,
+              ];
+              resultArr.push(sendData);
+              console.log(`
+                ${new Date()}>[createConsecutiveData] i=${i}, underSerial: ${underSerial}, sendData: ${JSON.stringify(sendData)}
+              `);
+              // 文字列の場合
+            } else {
+              // 区切り文字『~』が無ければNGとする
+              const isDelimiter = arrData[i][2].includes("~");
+              console.log(
+                `${new Date()}>[createConsecutiveData] i=${i}, isDelimiter: ${isDelimiter}`,
+              );
+              if (!isDelimiter) {
+                console.log(`
+                  ${new Date()}>[createConsecutiveData] i=${i}, The serial numbers are not consecutive. 
+                  prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
+                `);
+                alert(`読み取りしたシリアルが連続した数字ではありません.`);
+                return false;
+              }
+              const array = arrData[i][2].split("~");
+              console.log(
+                `${new Date()}>[createConsecutiveData] i=${i}, array.length: ${array.length}`,
+              );
+              // 区切り文字が複数いた場合もNGとする
+              if (array.length > 2) {
+                console.log(`
+                  ${new Date()}>[createConsecutiveData] i=${i}, The number of serial separators is abnormal. 
+                  prevArrData: ${JSON.stringify(prevArrData)}, arrData: ${JSON.stringify(arrData)}
+                `);
+                alert(`
+                  読み取りしたシリアルの区切り数が許容範囲外です.\n
+                  ※~は1つまで. 2つ以上ある場合は1つずつ処理して下さい.
+                `);
+                return false;
+              }
+              // ~で区切られたデータの省略されている数字を補正する
+              const prefix = array[0].slice(0, 4); // 上4桁
+              const lowerLen = array[0].length - 4; // 下位桁数
+              const lower = array[0].slice(4);
+              // 省略された文字が短い場合はその桁だけ置き換え、長い場合はそのまま採用
+              const underSerial =
+                array[1].length <= lowerLen
+                  ? lower.slice(0, lowerLen - array[1].length) + array[1]
+                  : array[1];
+
+              //上4桁と結合
+              const correctSerial = Number(prefix + underSerial);
+
+              console.log(
+                `${new Date()}>[createConsecutiveData] i=${i}, prefix: ${prefix}, lowerLen: ${lowerLen}`,
+              );
+              console.log(
+                `${new Date()}>[createConsecutiveData] i=${i}, lower: ${lower}, underSerial: ${underSerial}, correctSerial: ${correctSerial}`,
+              );
+
+              // 前回のデータからシリアルを再生成
+              const prevSplitData = prevArrData[i][2].split("~");
+              const prevLowerLen = prevSplitData[0].length - 4;
+              const prevLower = prevSplitData[0].slice(4);
+              const prevUnderSerial =
+                prevSplitData[1].length <= lowerLen
+                  ? lower.slice(0, lowerLen - prevSplitData[1].length) +
+                    prevSplitData[1]
+                  : prevSplitData[1];
+              const prevCorrectSerial = Number(prefix + prevUnderSerial);
+
+              console.log(
+                `${new Date()}>[createConsecutiveData] i=${i}, prevSplitData: ${prevSplitData}, prevLowerLen: ${prevLowerLen}`,
+              );
+              console.log(
+                `${new Date()}>[createConsecutiveData] i=${i}, prevLower: ${prevLower}, prevUnderSerial: ${prevUnderSerial}, prevCorrectSerial: ${prevCorrectSerial}`,
+              );
+
+              // 読み取りしたシリアルが前回よりも大きい値か確認
+              if (prevCorrectSerial >= correctSerial) {
+                console.log(`
+                  ${new Date()}>[createConsecutiveData] i=${i}, The serial number is less than or equal to the previous data. 
+                  prevCorrectSerial: ${prevCorrectSerial} >= correctSerial: ${correctSerial}
+                `);
+                alert(
+                  `前回スキャンしたシリアル値より低い値を読み取りしています.`,
+                );
+                isCombine = false;
+                console.log(
+                  `${new Date()}>[createConsecutiveData] ERROR. 2回目読み取り判定を${isCombine}にしました.`,
+                );
+                return false;
+              }
+
+              const sendData = [
+                prevArrData[i][0],
+                prevArrData[i][1],
+                String(prevSplitData[0]) + "~" + String(underSerial),
+                correctSerial - Number(prevSplitData[0]) + 1,
+              ];
+              resultArr.push(sendData);
+              console.log(`
+                ${new Date()}>[createConsecutiveData] i=${i}, underSerial: ${underSerial}, sendData: ${JSON.stringify(sendData)}
+              `);
+            }
+          }
+          console.log(
+            `${new Date()}>[createConsecutiveData] 2回目読み取り 出力: ${JSON.stringify(resultArr)}`,
+          );
+          return resultArr;
+        }
+        // 1回目の読み取りの場合は比較用変数に保存
+        beforeArrLength = arrData.length;
+        prevArrData = arrData;
+        resultArr = singleSendDataGen(arrData);
+        return resultArr;
+      };
+
+      // テーブル表示用データに変換
+      const createTableDisplay = (divid, displayData) => {
+        let readTbl = document.getElementById("readTable");
+        console.log(
+          `${new Date()}>[createTableDisplay] divid: ${divid}, displayData: ${JSON.stringify(displayData)}`,
+        );
+        if (divid === 0) {
+          readTbl.rows[1].cells[0].innerHTML = `${displayData[0][0]}`; // 作番
+          readTbl.rows[1].cells[1].innerHTML = `${displayData[0][1]}`; // 型名
+          readTbl.rows[1].cells[2].innerHTML = `${displayData[0][2]}`; // シリアル
+          //readTbl.rows[1].cells[3].innerHTML = `${displayData[0][3]}`;  // 台数
+          sendTableData = [
+            displayData[0][0],
+            displayData[0][1],
+            displayData[0][2],
+            displayData[0][3],
+          ];
+          return;
+        }
+        const lotNumber = displayData.map((row) => row[0] + "<br>").join("");
+        const unitName = displayData.map((row) => row[1] + "<br>").join("");
+        const serialNum = displayData.map((row) => row[2] + "<br>").join("");
+        const units = displayData.map((row) => row[3] + "<br>").join("");
+        sendTableData = [lotNumber, unitName, serialNum, units];
+
+        readTbl.rows[1].cells[0].innerHTML = `${lotNumber}`; // 作番
+        readTbl.rows[1].cells[1].innerHTML = `${unitName}`; // 型名
+        readTbl.rows[1].cells[2].innerHTML = `${serialNum}`; // シリアル
+        //readTbl.rows[1].cells[3].innerHTML = `${units}`;  // 台数
+
+        console.log(
+          `${new Date()}>[createTableDisplay] lotNumber: ${lotNumber}`,
+        );
+        console.log(`${new Date()}>[createTableDisplay] unitName: ${unitName}`);
+        console.log(
+          `${new Date()}>[createTableDisplay] serialNum: ${serialNum}`,
+        );
+        console.log(`${new Date()}>[createTableDisplay] units: ${units}`);
+      };
+
+      // counter枠の表示を書き換え
+      const appendTable = (typeNumber, readData) => {
+        //itemData = readData.split(',');
+        let readTbl = document.getElementById("readTable");
+        if (sMode === "assemProdInv" || sMode === "adjProdInv") {
+          if (isConsecutive) {
+            sendDataArr = createConsecutiveData(readData);
+            if (!sendDataArr) {
+              console.log(
+                `${new Date()}>[appendTable] QR読み取りエラーの為、処理をスキップします. sendDataArr: ${sendDataArr}`,
+              );
+              sendDataArr = [];
+              resetTable1();
+              return;
+            }
+            createTableDisplay(typeNumber, sendDataArr);
+            if (sendDataArr.length === 0) {
+              console.log(
+                `${new Date()}>[appendTable] 送信データが空の為、処理をスキップします. sendDataArr: ${sendDataArr}`,
+              );
+              sendDataArr = [];
+              resetTable1();
+              return;
+            }
+            if (isCombine) {
+              isCombine = false;
+              console.log(
+                `${new Date()}>[appendTable] isCombine: ${isCombine}に変更しました.`,
+              );
+            } else {
+              isCombine = true;
+              console.log(
+                `${new Date()}>[appendTable] isCombine: ${isCombine}に変更しました.`,
+              );
+            }
+          } else {
+            sendDataArr = singleSendDataGen(readData);
+            createTableDisplay(typeNumber, sendDataArr);
+          }
+        } else if (sMode === "assemStockInv") {
+          if (!typeNumber.startsWith("s")) {
+            console.log(
+              `${new Date()}>[appendTable] 無効なデータです. typeNumber:${typeNumber}`,
+            );
+            return;
+          }
+          console.log(
+            `${new Date()}>[appendTable] json解除後のtableData: ${JSON.stringify(readData)}`,
+          );
+          readTbl.rows[1].cells[0].innerHTML = `${readData[0]}`; // 作番
+          readTbl.rows[1].cells[1].innerHTML = `${readData[2]}`; // 製品名
+          readTbl.rows[1].cells[2].innerHTML = `${readData[3]}`; // 構成名
+          sendDataArr = readData;
+        } else {
+          const itemData = readData.split(",");
+          console.log(
+            `${new Date()}>[appendTable] counter書き換え splitData=${itemData[0]},${itemData[1]},${itemData[2]},${itemData[3]},${itemData[4]}`,
+          );
+          readTbl.rows[1].cells[0].innerHTML = `${itemData[0]}`; // 作番
+          readTbl.rows[1].cells[1].innerHTML = `${itemData[2]}`; // 製品名
+          readTbl.rows[1].cells[2].innerHTML = `${itemData[4]}`; // ユニット名
+          sendDataArr = itemData;
+        }
+      };
+
+      // 読み取りデータの2重読み取り防止処理兼記録
+      const ScanSuccess = (scanText) => {
+        let typeNumber = "";
+        let readData;
+        console.log(
+          `${new Date()}>[ScanSuccess] scanText= ${scanText} lastScanText= ${lastScanText}`,
+        );
+        // 前回スキャンしたデータと違う場合のみ実行(2重スキャン防止)
+        // 2重スキャンは高頻度で起きやすいので何も処理をしない(アラートも出さない)
+        if (lastScanText !== scanText) {
+          // モードに合ったデータか確認
+          // 基板
+          if (
+            sMode === "acquisition" ||
+            sMode === "payout" ||
+            sMode === "assemBoardInv"
+          ) {
+            readData = scanText.split(",");
+            if (readData.length !== 5) {
+              console.log(
+                `${new Date()}>[ScanSuccess] readData:${JSON.stringify(readData)}`,
+              );
+              console.log(
+                `${new Date()}>[ScanSuccess] readData.length:${readData.length}`,
+              );
+              alert(
+                `無効なQRコードが読み取られました。\n基板用のQRコードを読み取って下さい`,
+              );
+              return;
+            }
+            tableData = scanText;
+            typeNumber = "";
+            // ストック品
+          } else if (sMode === "assemStockInv") {
+            // JSON化したデータにも空白がいる為、最初の空白で区切る
+            const dividIndex = scanText.indexOf(" ");
+            const type = scanText.slice(0, dividIndex);
+            const json = scanText.slice(dividIndex + 1);
+
+            if (!type.startsWith("s")) {
+              console.log(`${new Date()}>[ScanSuccess] type:${type}`);
+              alert(
+                `無効なQRコードが読み取られました。\nストック品用のQRコードを読み取って下さい`,
+              );
+              return;
+            }
+            tableData = jsonPalse(json);
+            typeNumber = type;
+            // 完成品
+          } else if (sMode === "assemProdInv" || sMode === "adjProdInv") {
+            // JSON化したデータにも空白がいる為、最初の空白で区切る
+            const dividIndex = scanText.indexOf(" ");
+            const type = scanText.slice(0, dividIndex);
+            const json = scanText.slice(dividIndex + 1);
+
+            const isNumeric = /^[0-9]+$/.test(type);
+            if (!isNumeric) {
+              console.log(`${new Date()}>[ScanSuccess] type:${type}`);
+              alert(
+                `無効なQRコードが読み取られました。\n製品用のQRコードを読み取って下さい`,
+              );
+              return;
+            }
+            tableData = jsonPalse(json);
+            typeNumber = parseInt(type);
+          } else {
+            alert(
+              `モードが不正な状態でQRコードを読み取りしています。\nモードを選択して下さい`,
+            );
+            return;
+          }
+          lastScanText = scanText;
+          appendTable(typeNumber, tableData);
+          beep();
+        }
+      };
+      const ScanError = (errorMessage) => {
+        console.error("Error:", errorMessage);
+      };
+
+      // GoogleSpreadSheetにデータ送信が失敗した場合
+      const errMsg = () => {
+        console.log(
+          `${new Date()}>[errMsg] GoogleSpreadSheetへの送信に失敗しました.`,
+        );
+        alert(`GoogleSpreadSheetへの送信に失敗しました`);
+      };
+
+      // QRスキャン画面のフレームレート、ボックスサイズの指定
+      const html5QrcodeScanner = new Html5QrcodeScanner("reader", {
+        fps: 30,
+        qrbox: 240,
+      });
+      // QRコードスキャンの実行
+      html5QrcodeScanner.render(ScanSuccess, ScanError);
+
+      // 読み取り音
+      const dataURL =
+        "data:audio/wav;base64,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qJrx4KOQjahZxWbcZgztj2c49nKmkId44S71j0c8eV9yDK6uPRzx5X18eDvjvQ6yKo9ZSS6l//8elePK/Lf//IInrOF/FvDoADYAGBMGb7FtErm5MXMlmPAJQVgWta7Zx2go+8xJ0UiCb8LHHdftWyLJE0QIAIsI+UbXu67dZMjmgDGCGl1H+vpF4NSDckSIkk7Vd+sxEhBQMRU8j/12UIRhzSaUdQ+rQU5kGeFxm+hb1oh6pWWmv3uvmReDl0UnvtapVaIzo1jZbf/pD6ElLqSX+rUmOQNpJFa/r+sa4e/pBlAABoAAAAA3CUgShLdGIxsY7AUABPRrgCABdDuQ5GC7DqPQCgbbJUAoRSUj+NIEig0YfyWUho1VBBBA//uQZB4ABZx5zfMakeAAAAmwAAAAF5F3P0w9GtAAACfAAAAAwLhMDmAYWMgVEG1U0FIGCBgXBXAtfMH10000EEEEEECUBYln03TTTdNBDZopopYvrTTdNa325mImNg3TTPV9q3pmY0xoO6bv3r00y+IDGid/9aaaZTGMuj9mpu9Mpio1dXrr5HERTZSmqU36A3CumzN/9Robv/Xx4v9ijkSRSNLQhAWumap82WRSBUqXStV/YcS+XVLnSS+WLDroqArFkMEsAS+eWmrUzrO0oEmE40RlMZ5+ODIkAyKAGUwZ3mVKmcamcJnMW26MRPgUw6j+LkhyHGVGYjSUUKNpuJUQoOIAyDvEyG8S5yfK6dhZc0Tx1KI/gviKL6qvvFs1+bWtaz58uUNnryq6kt5RzOCkPWlVqVX2a/EEBUdU1KrXLf40GoiiFXK///qpoiDXrOgqDR38JB0bw7SoL+ZB9o1RCkQjQ2CBYZKd/+VJxZRRZlqSkKiws0WFxUyCwsKiMy7hUVFhIaCrNQsKkTIsLivwKKigsj8XYlwt/WKi2N4d//uQRCSAAjURNIHpMZBGYiaQPSYyAAABLAAAAAAAACWAAAAApUF/Mg+0aohSIRobBAsMlO//Kk4soosy1JSFRYWaLC4qZBYWFRGZdwqKiwkNBVmoWFSJkWFxX4FFRQWR+LsS4W/rFRb/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////VEFHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU291bmRib3kuZGUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMjAwNGh0dHA6Ly93d3cuc291bmRib3kuZGUAAAAAAAAAACU=";
+      const AUDIO = new Audio();
+      const beep = () => {
+        AUDIO.src = dataURL;
+      };
+      AUDIO.autoplay = true;
+
+      // GASデプロイURL
+      const GAS_API_URL =
+        "https://script.google.com/macros/s/AKfycbwxiG0nKdZRuNSuN4jJfLcLnJx-uIPhEaPTUJqOmgKeN86zQYspHkjRHmovFx6mGN2eqQ/exec";
+
+      // 送信関数
+      const postToGas = (action, payload) => {
+        fetch(GAS_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+          },
+          body: JSON.stringify({
+            action: action,
+            payload: payload,
+          }),
+        })
+          .then((response) => {
+            if (!response.ok) throw new Error("Network response was not ok");
+            return response.json();
+          })
+          .then((result) => {
+            if (result.status !== "success") {
+              errMsg();
+            }
+            console.log(`${new Date()}>[postToGas] 送信完了:`, result);
+          })
+          .catch((error) => {
+            console.error("Fetch Error:", error);
+            errMsg();
+          });
+      };
+
+      // 送信ボタン処理
+      document.querySelector("#send").addEventListener("click", () => {
+        const isPcbMode = ["acquisition", "payout", "assemBoardInv"].includes(
+          sMode,
+        );
+        const isStockMode = ["assemStockInv"].includes(sMode);
+        const isProductMode = ["assemProdInv", "adjProdInv"].includes(sMode);
+        // 設定有効の時のみ送信結果表示テーブルの色設定
+        const rsltTbl = document.getElementById("resultTable");
+
+        // 空送信時は強制エラー
+        if (lastScanText === "") {
+          console.log(
+            `${new Date()}>[send] ERROR lastScanTextが不正な値です. lastScanText=${lastScanText}`,
+          );
+          alert(`スキャンデータが不正な値です`);
+          return;
+        }
+        // 各モード処理
+        if (sMode === "noSelect") {
+          console.log(
+            `${new Date()}>[send] ERROR リストボックスが選択されていません`,
+          );
+          alert(`リストボックスが選択されていません`);
+          return;
+          // 基板情報処理
+        } else if (isPcbMode) {
+          tentaclesValue = tentacles.value;
+          if (tentaclesValue === "") {
+            console.log(
+              `${new Date()}>[send] ERROR tentaclesValueが不正な値です.tentaclesValue=${tentaclesValue}`,
+            );
+            alert(`台数が入力されていません.`);
+            return;
+          }
+          // 入力台数削除
+          const clearNumberForm = document.querySelector("#tentacles");
+          clearNumberForm.value = "";
+          // 表示データ
+          const displayData = [
+            sendDataArr[0],
+            sendDataArr[2],
+            sendDataArr[4],
+            tentaclesValue,
+          ];
+
+          console.log(
+            `${new Date()}>[send] SUCCESS. sMode:${sMode} sendDataArr=${JSON.stringify(sendDataArr)} tentaclesValue=${tentaclesValue}`,
+          );
+
+          const newRow = rsltTbl.tBodies[0].insertRow(-1); // -1:最後の行
+          newRow.className = "table mode-" + sMode;
+
+          displayData.forEach((val, i) => {
+            console.log(
+              `${new Date()}>[send] Cell number=${i} AppendValue=${val}`,
+            );
+            const newCell = newRow.insertCell(-1);
+            newCell.textContent = val;
+          });
+
+          switch (sMode) {
+            case "acquisition":
+              postToGas(
+                "acqScan",
+                `${sendDataArr},${tentaclesValue},${isReAccept}`,
+              );
+              //google.script.run.withFailureHandler(function (error) {errMsg;})
+              //  .acqScan(`${sendDataArr},${tentaclesValue},${isReAccept}`);
+              break;
+            case "payout":
+              postToGas("payScan", `${sendDataArr},${tentaclesValue}`);
+              //google.script.run.withFailureHandler(function (error) {errMsg;})
+              //  .payScan(`${sendDataArr},${tentaclesValue}`);
+              break;
+            case "assemBoardInv":
+              postToGas("boardInvScan", `${sendDataArr},${tentaclesValue}`);
+              //google.script.run.withFailureHandler(function (error) {errMsg;})
+              //  .boardInvScan(`${sendDataArr},${tentaclesValue}`);
+              break;
+          }
+        } else if (isStockMode) {
+          tentaclesValue = tentacles.value;
+          if (tentaclesValue === "") {
+            console.log(
+              `${new Date()}>ERROR tentaclesValueが不正な値です.tentaclesValue=${tentaclesValue}`,
+            );
+            alert(`台数が入力されていません.`);
+            return;
+          }
+          // 入力台数削除
+          const clearNumberForm = document.querySelector("#tentacles");
+          clearNumberForm.value = "";
+          // 表示データ
+          const displayData = [
+            sendDataArr[0],
+            sendDataArr[2],
+            sendDataArr[3],
+            tentaclesValue,
+          ];
+          let stockDataArr = [...sendDataArr, tentaclesValue];
+
+          console.log(
+            `${new Date()}>[send] SUCCESS. sMode:${sMode} sendDataArr[0]=${sendDataArr[0]} tentaclesValue=${tentaclesValue}`,
+          );
+          const newRow = rsltTbl.tBodies[0].insertRow(-1); // -1:最後の行
+          newRow.className = "table mode-" + sMode;
+
+          displayData.forEach((val, i) => {
+            console.log(
+              `${new Date()}>[send] Cell number=${i} AppendValue=${val}`,
+            );
+            const newCell = newRow.insertCell(-1);
+            newCell.textContent = val;
+          });
+
+          switch (sMode) {
+            case "assemStockInv":
+              postToGas("assemStockScan", `${sendDataArr}`);
+              //google.script.run.withFailureHandler(function (error) {errMsg;})
+              //  .assemStockScan(stockDataArr);
+              break;
+          }
+        } else if (isProductMode) {
+          sendDataArr.forEach((rowArr, row) => {
+            const newRows = rsltTbl.tBodies[0].insertRow(-1);
+            newRows.className = "table mode-" + sMode;
+            rowArr.forEach((val, col) => {
+              console.log(
+                `${new Date()}>[send] Cell row=${row} Cell col=${col} AppendValue=${val}`,
+              );
+              const newCell = newRows.insertCell(-1);
+              newCell.innerHTML = val;
+            });
+          });
+          switch (sMode) {
+            case "assemProdInv":
+              postToGas("assemInvScan", `${sendDataArr}`);
+              //google.script.run.withFailureHandler(function (error) {errMsg;})
+              //  .assemInvScan(sendDataArr);
+              break;
+            case "adjProdInv":
+              postToGas("adjGrpInvScan", `${sendDataArr}`);
+              //google.script.run.withFailureHandler(function (error) {errMsg;})
+              //  .adjGrpInvScan(sendDataArr);
+              break;
+          }
+        } else {
+          console.log(
+            `${new Date()}>[send] 不正なモードを検出した為、処理をスキップしました.`,
+          );
+          alert(`不正なモードを検出した為、処理をスキップしました.`);
+        }
+      });
+    </script>
+  </body>
+  <style>
+    /* SendButton */
+    .button1 {
+      background-color: #fff;
+      border: solid 2px #191970;
+      color: #191970;
+      border-radius: 20px;
+      padding: 10px 30px;
+      text-decoration: none;
+      font-size: 1em;
+      box-shadow: 0 5px 0 #191970;
+      display: inline-block;
+      transition: 0.1s;
+
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .button1:active {
+      color: #191970;
+      transform: translateY(5px);
+      box-shadow: 0 0 0 #191970;
     }
 
-    return ContentService.createTextOutput(
-      JSON.stringify({ status: "success" }),
-    ).setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(
-      JSON.stringify({ status: "error", message: err.message }),
-    ).setMimeType(ContentService.MimeType.JSON);
-  }
-}
-/*
-function doGet() {
-  //return HtmlService.createHtmlOutputFromFile('02_QRCodeScanApp')
-  const qrScanApp = HtmlService.createHtmlOutputFromFile('02_QRCodeScanApp')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  qrScanApp.setTitle('FOR-A 基板受け払い＆棚卸ツール');
-
-  return qrScanApp;
-}
-*/
-
-// 受入スキャン
-function acqScan(scanData) {
-  // データをカンマ区切りで配列化
-  let scanDataArray = scanData.split(",");
-  // 実行者のアカウントを取得
-  let userEmail = Session.getActiveUser().getEmail();
-  let scriptProperties = PropertiesService.getScriptProperties();
-  let propData = scriptProperties.getProperties();
-  // 配列先頭にプロパティから取得した実行者の姓を追加
-  scanDataArray.unshift(propData[userEmail]);
-  // 現在の日時を先頭に追加
-  scanDataArray.unshift(new Date());
-  console.log("scanDataArray =", scanDataArray);
-  console.log("scanData =", scanData);
-  acepSh.appendRow(scanDataArray);
-}
-
-// 払出スキャン
-function payScan(scanData) {
-  // データをカンマ区切りで配列化
-  let scanDataArray = scanData.split(",");
-  // 実行者のアカウントを取得
-  let userEmail = Session.getActiveUser().getEmail();
-  let scriptProperties = PropertiesService.getScriptProperties();
-  let propData = scriptProperties.getProperties();
-  // 配列先頭にプロパティから取得した実行者の姓を追加
-  scanDataArray.unshift(propData[userEmail]);
-  // 現在の日時を先頭に追加
-  scanDataArray.unshift(new Date());
-  console.log("scanDataArray =", scanDataArray);
-  console.log("scanData =", scanData);
-  issueSh.appendRow(scanDataArray);
-}
-// 基板棚卸スキャン
-function boardInvScan(scanData) {
-  // データをカンマ区切りで配列化
-  let scanDataArray = scanData.split(",");
-  // 実行者のアカウントを取得
-  let userEmail = Session.getActiveUser().getEmail();
-  let scriptProperties = PropertiesService.getScriptProperties();
-  let propData = scriptProperties.getProperties();
-  // 配列先頭にプロパティから取得した実行者の姓を追加
-  scanDataArray.unshift(propData[userEmail]);
-  // 現在の日時を先頭に追加
-  scanDataArray.unshift(new Date());
-  console.log("scanDataArray =", scanDataArray);
-  console.log("scanData =", scanData);
-  pcbInvSh.appendRow(scanDataArray);
-}
-// 製品ストック棚卸スキャン
-function assemStockScan(scanData) {
-  let scanDataArray = [...scanData];
-  // 実行者のアカウントを取得
-  let userEmail = Session.getActiveUser().getEmail();
-  let scriptProperties = PropertiesService.getScriptProperties();
-  let propData = scriptProperties.getProperties();
-  // 配列先頭にプロパティから取得した実行者の姓を追加
-  scanDataArray.unshift(propData[userEmail]);
-  // 現在の日時を先頭に追加
-  scanDataArray.unshift(new Date());
-  console.log("scanDataArray =", scanDataArray);
-  console.log("scanData =", scanData);
-  assemInvSh.appendRow(scanDataArray);
-}
-// 組配工程製品棚卸スキャン
-function assemInvScan(scanData) {
-  const prodShRange = prodSh.getDataRange().getValues();
-  const assemMaxRow = assemInvSh
-    .getRange("A:A")
-    .getValues()
-    .filter(String).length;
-  // 実行者のアカウントを取得
-  let userEmail = Session.getActiveUser().getEmail();
-  let scriptProperties = PropertiesService.getScriptProperties();
-  let propData = scriptProperties.getProperties();
-  // 送信データ
-  let appendDataArr = [];
-
-  // 配列データを展開しつつデータを入れ替え
-  for (let i = 0; i < scanData.length; i++) {
-    // 該当データの取得
-    const procData = prodShRange.find((row) => row[2] === scanData[i][1]);
-
-    if (!procData) {
-      productCode = "-";
-    } else {
-      productCode = procData[1];
+    /* margin */
+    .marginTop {
+      margin-top: 5px;
+    }
+    .marginLeft {
+      margin-left: 10px;
     }
 
-    appendDataArr.push([
-      new Date(), // 日付
-      propData[userEmail], // 担当者
-      scanData[i][0], // 作番
-      productCode, // 製品コード
-      scanData[i][1], // 製品名
-      `S/N.${scanData[i][2]}`, // 構成名
-      scanData[i][3], // 台数
-    ]);
-  }
-  console.log(`scanData: ${JSON.stringify(scanData)}`);
-  console.log(`appendDataArr: ${JSON.stringify(appendDataArr)}`);
-  // 反映データサイズの取得
-  const numRows = appendDataArr.length;
-  const numCols = appendDataArr[0].length;
-
-  console.log(`numRows: ${numRows}, numCols: ${numCols}`);
-
-  assemInvSh
-    .getRange(assemMaxRow + 1, 1, numRows, numCols)
-    .setValues(appendDataArr);
-}
-
-// 調整グループ棚卸スキャン
-function adjGrpInvScan(scanData) {
-  const prodShRange = prodSh.getDataRange().getValues();
-  const adjMaxRow = adjInvSh.getRange("A:A").getValues().filter(String).length;
-  // 実行者のアカウントを取得
-  let userEmail = Session.getActiveUser().getEmail();
-  let scriptProperties = PropertiesService.getScriptProperties();
-  let propData = scriptProperties.getProperties();
-  // 送信データ
-  let appendDataArr = [];
-
-  // 配列データを展開しつつデータを入れ替え
-  for (let i = 0; i < scanData.length; i++) {
-    // 該当データの取得
-    const procData = prodShRange.find((row) => row[2] === scanData[i][1]);
-
-    if (!procData) {
-      productCode = "-";
-    } else {
-      productCode = procData[1];
+    /* TextContainer */
+    .textContainer {
+      display: flex;
+      align-items: center;
+      margin-top: 10px;
     }
 
-    appendDataArr.push([
-      new Date(), // 日付
-      propData[userEmail], // 担当者
-      scanData[i][0], // 作番
-      productCode, // 製品コード
-      scanData[i][1], // 製品名
-      scanData[i][2], // S/N
-      scanData[i][3], // 台数
-    ]);
-  }
-  console.log(`scanData: ${scanData}`);
-  console.log(`appendDataArr: ${appendDataArr}`);
-  // 反映データサイズの取得
-  const numRows = appendDataArr.length;
-  const numCols = appendDataArr[0].length;
+    /* toggle */
+    .toggleButton {
+      margin: 3px;
+      display: inline-block;
+      position: relative;
+      width: 50px;
+      height: 25px;
+      border-radius: 15px;
+      border: 3px solid #dddddd;
+      box-sizing: content-box;
+      cursor: pointer;
+      transition: border-color 0.4s;
+    }
 
-  console.log(`numRows: ${numRows}, numCols: ${numCols}`);
+    .toggleButton:has(:checked) {
+      border-color: #4bd865;
+    }
 
-  adjInvSh
-    .getRange(adjMaxRow + 1, 1, numRows, numCols)
-    .setValues(appendDataArr);
-}
+    .toggleButton::after {
+      position: absolute;
+      top: 50%;
+      left: 0px;
+      transform: translateY(-50%);
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background-color: #dddddd;
+      content: "";
+      transition: left 0.4s;
+    }
+
+    .toggleButton:has(:checked)::after {
+      left: 30px;
+      background-color: #4bd865;
+    }
+
+    .toggleButton input {
+      display: none;
+    }
+
+    /* table */
+    .table {
+      font-size: 16px;
+      width: 100%;
+      height: 20px;
+      border: 1px solid #000000;
+      border-collapse: separate;
+      border-spacing: 0;
+      background-color: #ffffff;
+      table-layout: fixed;
+    }
+    .table td,
+    .table th {
+      border: 1px solid #000000;
+      text-align: center;
+      word-break: break-word;
+      max-height: 2rem;
+      min-height: 2rem;
+    }
+    .table th {
+      position: sticky;
+      top: 0;
+      background-color: #ffffff;
+      border: 1px solid #000000;
+      z-index: 2;
+    }
+    .table td {
+      padding: 0 2px;
+    }
+
+    .table.mode-acquisition {
+      border-color: #4da000;
+    }
+    .table.mode-acquisition th,
+    .table.mode-acquisition td {
+      background-color: #effff3;
+      border: 1px solid #4da000;
+    }
+
+    .table.mode-payout {
+      border-color: #0053a0;
+    }
+    .table.mode-payout th,
+    .table.mode-payout td {
+      background-color: #effaff;
+      border: 1px solid #0053a0;
+    }
+
+    .table.mode-assemBoardInv {
+      border-color: #ffaf87;
+    }
+    .table.mode-assemBoardInv th,
+    .table.mode-assemBoardInv td {
+      background-color: #fff8f5;
+      border: 1px solid #ffaf87;
+    }
+
+    .table.mode-assemStockInv {
+      border-color: #00d9ff;
+    }
+    .table.mode-assemStockInv th,
+    .table.mode-assemStockInv td {
+      background-color: #aceaf5;
+      border: 1px solid #00d9ff;
+    }
+
+    .table.mode-assemProdInv {
+      border-color: #b375ff;
+    }
+    .table.mode-assemProdInv th,
+    .table.mode-assemProdInv td {
+      background-color: #faf6ff;
+      border: 1px solid #b375ff;
+    }
+
+    .table.mode-adjProdInv {
+      border-color: #ff5192;
+    }
+    .table.mode-adjProdInv th,
+    .table.mode-adjProdInv td {
+      background-color: #ffe8f5;
+      border: 1px solid #ff5192;
+    }
+
+    .table-wrap {
+      max-width: 395px;
+      max-height: 200px;
+      overflow: auto;
+      * {
+        box-sizing: border-box;
+      }
+    }
+
+    /* menu */
+    .drawer_hidden {
+      display: none;
+    }
+
+    .drawer_open {
+      display: flex;
+      height: 60px;
+      width: 60px;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      z-index: 100;
+      cursor: pointer;
+    }
+
+    .drawer_open span:before {
+      bottom: 8px;
+    }
+
+    .drawer_open span:after {
+      top: 8px;
+    }
+
+    #drawer_input:checked ~ .drawer_open span {
+      background: rgba(255, 255, 255, 0);
+    }
+
+    #drawer_input:checked ~ .drawer_open span::before {
+      bottom: 0;
+      transform: rotate(45deg);
+    }
+
+    #drawer_input:checked ~ .drawer_open span::after {
+      top: 0;
+      transform: rotate(-45deg);
+    }
+
+    .nav_content {
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      top: 0;
+      left: 100%;
+      z-index: 99;
+      background: #fff;
+      transition: 0.5s;
+    }
+
+    .nav_list {
+      list-style: none;
+    }
+
+    #drawer_input:checked ~ .nav_content {
+      left: 0;
+    }
+  </style>
+</html>
